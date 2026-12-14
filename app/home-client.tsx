@@ -194,6 +194,9 @@ export default function HomeClient({ projects, principlesSection }: HomeClientPr
   const prefersReducedMotion = usePrefersReducedMotion();
   const [filter, setFilter] = useState("all");
   const [selected, setSelected] = useState<Project | null>(null);
+  const modalRef = useRef<HTMLElement>(null);
+  const modalCloseRef = useRef<HTMLButtonElement>(null);
+  const returnFocusRef = useRef<HTMLElement | null>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [toast, setToast] = useState("");
   const [introVisible, setIntroVisible] = useState(true);
@@ -274,15 +277,60 @@ export default function HomeClient({ projects, principlesSection }: HomeClientPr
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") setSelected(null);
+      if (e.key === "Escape") {
+        setSelected(null);
+        setMobileOpen(false);
+      }
+
+      if (e.key !== "Tab" || !selected || !modalRef.current) return;
+
+      const focusable = Array.from(
+        modalRef.current.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ),
+      ).filter((element) => !element.hasAttribute("hidden"));
+
+      if (focusable.length === 0) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [selected]);
+
+  useEffect(() => {
+    if (selected) {
+      const previousOverflow = document.body.style.overflow;
+      document.body.style.overflow = "hidden";
+      window.requestAnimationFrame(() => modalCloseRef.current?.focus());
+
+      return () => {
+        document.body.style.overflow = previousOverflow;
+        returnFocusRef.current?.focus();
+      };
+    }
+  }, [selected]);
+
+  function openProject(project: Project, trigger: HTMLElement) {
+    returnFocusRef.current = trigger;
+    setSelected(project);
+  }
+
+  function closeProject() {
+    setSelected(null);
+  }
 
   return (
     <LayoutGroup id="portfolio-profile">
-      <main className="site-shell">
+      <main id="main-content" className="site-shell">
       <div className="scroll-progress" aria-hidden="true" />
       <header className="header">
         <div className="container nav-wrap">
@@ -293,7 +341,7 @@ export default function HomeClient({ projects, principlesSection }: HomeClientPr
                 layoutId="profile-avatar"
                 transition={{ layout: { duration: 0.85, ease: [0.22, 1, 0.36, 1] } }}
               >
-                <Image src="/images/profil.webp" alt="" width={108} height={108} loading="eager" />
+                <Image src="/images/profil.webp" alt="" width={108} height={108} loading="eager" property="image" />
               </motion.span>
             ) : (
               <span className="brand-avatar" aria-hidden="true" />
@@ -310,19 +358,31 @@ export default function HomeClient({ projects, principlesSection }: HomeClientPr
             <a href="#contact">Contact</a>
           </nav>
           <div className="nav-actions">
-            <button className="icon-button" onClick={toggleTheme} aria-label="Ganti tema">
+            <button
+              className="icon-button"
+              onClick={toggleTheme}
+              aria-label={theme === "dark" ? "Aktifkan light mode" : "Aktifkan dark mode"}
+              aria-pressed={theme === "dark"}
+              title={theme === "dark" ? "Light mode" : "Dark mode"}
+            >
               {theme === "dark" ? "☼" : "☾"}
             </button>
             <a className="button button-dark button-small" href="/cv.pdf" download>
               Download CV <span>↓</span>
             </a>
-            <button className="icon-button mobile-toggle" onClick={() => setMobileOpen((v) => !v)} aria-label="Buka menu">
+            <button
+              className="icon-button mobile-toggle"
+              onClick={() => setMobileOpen((v) => !v)}
+              aria-label={mobileOpen ? "Tutup menu" : "Buka menu"}
+              aria-expanded={mobileOpen}
+              aria-controls="mobile-navigation"
+            >
               {mobileOpen ? "×" : "☰"}
             </button>
           </div>
         </div>
         {mobileOpen && (
-          <nav className="mobile-nav">
+          <nav id="mobile-navigation" className="mobile-nav" aria-label="Navigasi utama mobile">
             <a onClick={() => setMobileOpen(false)} href="#works">
               Projects
             </a>
@@ -509,7 +569,12 @@ export default function HomeClient({ projects, principlesSection }: HomeClientPr
             </div>
             <div className="filters" aria-label="Filter project">
               {["all", "Web Apps", "Design Systems", "Open Source"].map((item) => (
-                <button key={item} onClick={() => setFilter(item)} className={filter === item ? "active" : ""}>
+                <button
+                  key={item}
+                  onClick={() => setFilter(item)}
+                  className={filter === item ? "active" : ""}
+                  aria-pressed={filter === item}
+                >
                   {item === "all" ? "All" : item}
                 </button>
               ))}
@@ -520,7 +585,8 @@ export default function HomeClient({ projects, principlesSection }: HomeClientPr
               <motion.button
                 className="project-card motion-reveal"
                 key={project.id}
-                onClick={() => setSelected(project)}
+                onClick={(event) => openProject(project, event.currentTarget)}
+                aria-label={`Lihat detail project ${project.title}`}
                 onPointerMove={(event) => {
                   const bounds = event.currentTarget.getBoundingClientRect();
                   const x = ((event.clientX - bounds.left) / bounds.width) * 100;
@@ -620,7 +686,12 @@ export default function HomeClient({ projects, principlesSection }: HomeClientPr
                   <label>03. COMPONENT DENSITY</label>
                   <div className="density-options">
                     {(["compact", "balanced", "spacious"] as const).map((v) => (
-                      <button key={v} className={density === v ? "active" : ""} onClick={() => setDensity(v)}>
+                      <button
+                        key={v}
+                        className={density === v ? "active" : ""}
+                        onClick={() => setDensity(v)}
+                        aria-pressed={density === v}
+                      >
                         {v}
                       </button>
                     ))}
@@ -719,6 +790,7 @@ export default function HomeClient({ projects, principlesSection }: HomeClientPr
             }}
           >
             <motion.section
+              ref={modalRef}
               className="project-modal"
               role="dialog"
               aria-modal="true"
@@ -732,7 +804,7 @@ export default function HomeClient({ projects, principlesSection }: HomeClientPr
                 <span>
                   {selected.id} / {selected.category}
                 </span>
-                <button onClick={() => setSelected(null)} aria-label="Tutup detail">
+                <button ref={modalCloseRef} onClick={closeProject} aria-label="Tutup detail">
                   ×
                 </button>
               </div>
